@@ -1,5 +1,13 @@
 # Changes from Omarchy defaults
 
+## Laptop and docked setup
+
+The touchscreen layer is now opt-in. Desktop locking uses Omarchy's built-in
+plugin, and this hardware installer no longer provisions a Biopass PAM
+service. Omarchy stores the AC and battery power choices used by its menu.
+EasyEffects autoloads the Z13 speaker and microphone presets for their
+respective built-in audio routes.
+
 ## Quiet idle power profiles
 
 The ASUS daemon previously selected Performance whenever external power was

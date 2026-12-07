@@ -1,0 +1,67 @@
+#!/bin/bash
+
+# Import the latest known GZ302EA presets from their upstream revision.
+set -euo pipefail
+
+revision=d4f310531096115bd4eab6e0fec51f38353309d8
+source_url=https://raw.githubusercontent.com/Naomarik/Z13-StrixHalo-Omarchy/$revision/easyeffects
+data=${XDG_DATA_HOME:-$HOME/.local/share}/easyeffects
+stage=$(mktemp -d)
+trap 'if [[ -f $stage/preset ]]; then unlink "$stage/preset"; fi; rmdir "$stage" 2>/dev/null || true' EXIT
+
+import() {
+  local remote=$1 destination=$2
+  curl --fail --silent --show-error --location "$source_url/$remote" -o "$stage/preset"
+  install -Dm644 "$stage/preset" "$data/$destination"
+  unlink "$stage/preset"
+}
+
+autoload() {
+  local direction=$1 device=$2 route=$3 preset=$4
+  local target=$data/autoload/$direction/$device:$route.json
+  mkdir -p "$(dirname "$target")"
+  jq -n --arg device "$device" --arg route "$route" --arg preset "$preset" '{
+    device: $device,
+    "device-description": "ROG Flow Z13",
+    "device-profile": $route,
+    "preset-name": $preset
+  }' > "$target"
+}
+
+import irs/ir1.irs irs/ir1.irs
+import output/IRZ13%20Flow.json 'output/IRZ13 Flow.json'
+import input/FlowMic.json input/FlowMic.json
+autoload output alsa_output.pci-0000_c4_00.6.analog-stereo Speakers 'IRZ13 Flow'
+autoload input alsa_input.pci-0000_c4_00.6.analog-stereo 'Internal Microphone' FlowMic
+
+# Use empty pipelines when switching to a device without an explicit preset.
+for direction in input output; do
+  printf '{"%s":{"blocklist":[],"plugins_order":[]}}\n' "$direction" > "$data/$direction/Z13 Flat.json"
+  kwriteconfig6 --file easyeffects/db/easyeffectsrc --group Window \
+    --key "${direction}AutoloadingUsesFallback" true
+  kwriteconfig6 --file easyeffects/db/easyeffectsrc --group Window \
+    --key "${direction}AutoloadingFallbackPreset" 'Z13 Flat'
+done
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+desktop=$config/autostart/com.github.wwmm.easyeffects.desktop
+mkdir -p "$config/autostart"
+if [[ ! -e $desktop ]]; then
+  cat > "$desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Easy Effects
+Exec=easyeffects --hide-window --service-mode
+DESKTOP
+  kwriteconfig6 --file easyeffects/db/easyeffectsrc --group Window \
+    --key autostartOnLogin true
+fi
+
+if command -v pactl >/dev/null; then
+  mic=alsa_input.pci-0000_c4_00.6.analog-stereo
+  if pactl list short sources | cut -f2 | grep -Fxq "$mic"; then
+    pactl set-source-volume "$mic" 30%
+  fi
+fi
+
+echo "Installed the EasyEffects presets for the built-in speakers and microphone."

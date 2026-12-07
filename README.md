@@ -3,11 +3,9 @@
 Hardware-specific display, audio, input, battery, and memory configuration for
 the 2025 ASUS ROG Flow Z13 on Omarchy.
 
-This layer installs
-[omarchy-touchscreen](https://github.com/yeutterg/omarchy-touchscreen) for
-generic touchscreen behavior. It does not install `omarchy-tablet`, so a Z13
-used as a desktop does not inherit the on-screen keyboard, mobile controls or
-tablet window gestures.
+The default install is for laptop and docked use. Pass `--touchscreen` to
+also install the optional
+[omarchy-touchscreen](https://github.com/yeutterg/omarchy-touchscreen) layer.
 
 ## Compatibility
 
@@ -32,10 +30,10 @@ Verified with:
 | Unified memory | Reduces fixed VRAM to 512 MiB and gives `amdgpu` a 48 GiB on-demand GTT pool, leaving almost all 64 GiB visible to Linux when the GPU is idle. |
 | Function row | Makes brightness, volume, and other media actions work without Fn; hold Fn for F1-F12. |
 | Touchpad | Replaces the fixed disable-while-typing pause with movement-based palm rejection that preserves deliberate motion and two-finger scrolling; Control-click emits a secondary click. |
-| Touchscreen | Installs the shared touchscreen layer, which maps touch to the built-in display and runs Spotify through native Wayland. |
+| Touchscreen | With `--touchscreen`, maps touch to the built-in display and runs Spotify through native Wayland. |
 | Battery care | Keeps the persistent charge ceiling at 80%; supports a one-shot 100% charge for travel. |
 | Power profiles | Uses Balanced on AC and Quiet on battery, avoiding Performance mode's high idle clocks and fixed fan floor while retaining boost under load. |
-| Face unlock | Installs a lock-screen-only PAM service for Biopass when its module is present. The Z13's IR stream pulses automatically and can be used as the primary camera for dark recognition; enrollment and the Omarchy UI live in the private personal layer. |
+| EasyEffects | Imports the GZ302EA speaker and microphone presets and matches them to the built-in audio routes. |
 
 Current Omarchy and Linux releases already provide the base touchpad udev rule,
 MT7925 Wi-Fi support, tablet-mode events, CS35L41 amplifier support, and ASUS
@@ -54,24 +52,60 @@ The installer:
 
 1. verifies the DMI product name;
 2. preserves replaced regular files as `<file>.pre-z13`;
-3. installs the shared `omarchy-touchscreen` layer;
+3. installs the shared `omarchy-touchscreen` layer when requested;
 4. links the tracked user configuration into `$HOME` and enables Hyprland's
    sorted hardware drop-ins;
 5. updates the untouched automatic display scale;
 6. restarts the user audio services when they are available;
 7. makes the detachable keyboard's function row media-first;
 8. installs and starts the Z13 palm-filter service;
-9. installs the lock-screen-only Biopass PAM service when Biopass is present;
+9. installs EasyEffects and imports the Z13 speaker and microphone tuning;
 10. sets the ASUS battery charge ceiling to 80%;
-11. selects Balanced on AC and Quiet on battery; and
+11. saves Balanced on AC and Power Saver on battery through Omarchy; and
 12. configures the AMD UMA carveout and Limine kernel arguments for dynamic GPU
    memory.
 
 It is safe to rerun. Pass `--force` only when deliberately testing the layer on
 different hardware. System-level changes require `sudo`; the function-row and
-palm-filter changes apply immediately. Restart Spotify for native touch
-support. The persistent function-row default and memory change take effect
+palm-filter changes apply immediately. If you enabled the touchscreen layer,
+restart Spotify for native touch support. The persistent function-row default and memory change take effect
 after a reboot.
+
+## Fan profiles
+
+Select a system power profile from the Omarchy battery menu. The ASUS
+firmware applies its fan profile through the kernel's `platform_profile`
+interface. Power Saver maps to the low-power firmware profile. If you have
+[z13ctl+](https://github.com/aic0d3r/z13ctl-plus) installed, check the active
+firmware profile with `z13ctl-plus profile --get`.
+
+## Speaker and microphone tuning
+
+The installer imports **IRZ13 Flow**, its convolution impulse, and **FlowMic**
+from [Z13-StrixHalo-Omarchy](https://github.com/Naomarik/Z13-StrixHalo-Omarchy/tree/d4f310531096115bd4eab6e0fec51f38353309d8/easyeffects).
+It sets the internal microphone to 30% to avoid clipping before processing.
+EasyEffects starts at desktop login and autoloads the presets for the built-in
+speaker and microphone. Other devices use an empty pipeline unless they have their own
+autoload preset. Run `scripts/install-audio-presets` to refresh the files
+without rerunning the hardware installer.
+
+## Howdy Next
+
+Install the [howdy-next AUR package](https://aur.archlinux.org/packages/howdy-next)
+if you want face recognition. On the GZ302EA, `v4l2-ctl --list-devices` and
+the links in `/dev/v4l/by-id/` can help find the capture node whose name is
+`ASUS IR camera`. Configure that device with `sudo howdy config`. Then run:
+
+```bash
+sudo howdy download-models
+sudo howdy -U "$USER" add
+sudo howdy -U "$USER" test
+```
+
+Enrollment and camera testing precede any PAM changes. The stock Omarchy
+lock screen begins password PAM only after a nonempty submission, so adding
+Howdy to that PAM service can provide a face-authentication fallback on
+submission. Automatic scanning on lock would require lock-screen support.
 
 ## Battery care
 

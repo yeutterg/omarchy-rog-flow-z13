@@ -6,7 +6,15 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-force=${1:-}
+force=
+touchscreen=
+for option in "$@"; do
+  case $option in
+    --force) force=--force ;;
+    --touchscreen) touchscreen=1 ;;
+    *) echo "Usage: $0 [--force] [--touchscreen]" >&2; exit 2 ;;
+  esac
+done
 product=$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)
 
 if [[ $product != *GZ302EA* && $force != --force ]]; then
@@ -148,19 +156,6 @@ configure_palm_filter() {
   as_root systemctl enable --now z13-palm-filter.service
 }
 
-configure_face_unlock_pam() {
-  local pam_module=/usr/lib/security/libbiopass_pam.so
-  local pam_source=$repo/system/etc/pam.d/omarchy-lock-biopass
-
-  if [[ ! -f $pam_module ]]; then
-    echo "Skipped face-unlock PAM service because Biopass is not installed"
-    return 0
-  fi
-
-  as_root install -Dm644 "$pam_source" /etc/pam.d/omarchy-lock-biopass
-  echo "Installed the lock-screen-only Biopass PAM service"
-}
-
 configure_battery_care() {
   if [[ $product != *GZ302EA* ]]; then
     echo "Skipped GZ302EA-specific battery-care configuration"
@@ -177,16 +172,23 @@ configure_power_profiles() {
   "$repo/scripts/configure-power-profiles"
 }
 
-install_touchscreen_layer
+if [[ $touchscreen ]]; then
+  install_touchscreen_layer
+fi
 link_tree
 ensure_hypr_extras_loader
 set_monitor_scale
 fix_alc294_routing
 configure_palm_filter
-configure_face_unlock_pam
+if [[ $product == *GZ302EA* ]]; then
+  if ! pacman -Q easyeffects lsp-plugins-lv2 calf >/dev/null 2>&1; then
+    as_root pacman -S --needed easyeffects lsp-plugins-lv2 calf
+  fi
+  "$repo/scripts/install-audio-presets"
+fi
 configure_battery_care
 configure_power_profiles
 configure_function_row
 configure_gpu_memory
 
-echo "Done. Restart Spotify to use native Wayland touch; reboot to apply persistent hardware defaults and GPU-memory changes."
+echo "Done. Reboot to apply persistent hardware defaults and GPU-memory changes."
